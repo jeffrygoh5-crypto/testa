@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Catur Belajar</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>Catur Belajar <small>Stockfish 19</small></h1>
+
+  <div id="status" role="status">Memuat mesin…</div>
+  <div id="evalbar" aria-hidden="true"><div id="evalfill"></div></div>
+  <div id="evaltext"></div>
+
+  <div id="board" role="grid" aria-label="Papan catur"></div>
+
+  <div id="feedback" role="status"></div>
+
+  <div class="row">
+    <button id="hintBtn">Langkah terbaik</button>
+    <button id="undoBtn">Ulangi langkah</button>
+    <button id="flipBtn">Putar papan</button>
+  </div>
+
+  <fieldset>
+    <legend>Pengaturan</legend>
+    <label>Mode
+      <select id="mode">
+        <option value="belajar">Belajar (petunjuk hanya bila diminta)</option>
+        <option value="bantu">Bantuan (langkah terbaik selalu tampil)</option>
+      </select>
+    </label>
+    <label>Lawan
+      <select id="level">
+        <option value="1350">Pemula (1350)</option>
+        <option value="1600">Menengah (1600)</option>
+        <option value="1900" selected>Mahir (1900)</option>
+        <option value="2200">Klub (2200)</option>
+        <option value="2600">Master (2600)</option>
+        <option value="3190">Maksimal</option>
+      </select>
+    </label>
+    <label>Warna Anda
+      <select id="color">
+        <option value="w">Putih</option>
+        <option value="b">Hitam</option>
+      </select>
+    </label>
+    <button id="newBtn">Game baru</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>Analisis posisi (FEN)</legend>
+    <input id="fen" type="text" placeholder="Tempel FEN, contoh: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" autocomplete="off" spellcheck="false">
+    <button id="fenBtn">Mulai dari posisi ini</button>
+  </fieldset>
+
+  <p class="foot">Mesin: Stockfish 19 (lite) via WebAssembly, lisensi GPL-3.0. Untuk belajar dan bermain melawan komputer.</p>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

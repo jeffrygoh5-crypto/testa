@@ -1,0 +1,25 @@
+:root { --sq: min(11.5vw, 56px); color-scheme: light dark; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; background: #1d1f21; color: #eee; }
+main { max-width: 520px; margin: 0 auto; padding: max(12px, env(safe-area-inset-top)) 12px 24px; }
+h1 { font-size: 1.25rem; margin: 0 0 8px; } h1 small { font-weight: 400; opacity: .6; font-size: .8rem; }
+#status { min-height: 1.4em; font-size: .95rem; margin-bottom: 6px; }
+#evalbar { height: 8px; background: #333; border-radius: 4px; overflow: hidden; }
+#evalfill { height: 100%; width: 50%; background: #eee; transition: width .3s; }
+#evaltext { font-size: .85rem; opacity: .8; min-height: 1.3em; margin: 4px 0 8px; }
+#board { display: grid; grid-template-columns: repeat(8, var(--sq)); width: calc(var(--sq) * 8); margin: 0 auto; border: 2px solid #444; touch-action: manipulation; }
+.sq { width: var(--sq); height: var(--sq); display: flex; align-items: center; justify-content: center; font-size: calc(var(--sq) * .78); line-height: 1; position: relative; user-select: none; }
+.sq.l { background: #eed9b6; } .sq.d { background: #b58863; }
+.sq.sel { background: #f6f669 !important; }
+.sq.last { box-shadow: inset 0 0 0 100px rgba(255, 235, 59, .35); }
+.sq.hint { box-shadow: inset 0 0 0 4px #2ecc71; }
+.sq.dot::after { content: ""; position: absolute; width: 28%; height: 28%; border-radius: 50%; background: rgba(0, 0, 0, .3); }
+.p-w { color: #fff; -webkit-text-stroke: 1px #222; } .p-b { color: #111; }
+#feedback { min-height: 3em; margin: 10px 0; padding: 8px 10px; border-radius: 6px; background: #2a2d30; font-size: .92rem; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+button, select, input { font: inherit; padding: 8px 10px; border-radius: 6px; border: 1px solid #555; background: #2a2d30; color: inherit; }
+button { cursor: pointer; } button:disabled { opacity: .45; }
+fieldset { border: 1px solid #444; border-radius: 8px; margin: 10px 0; display: grid; gap: 8px; }
+label { display: grid; gap: 4px; font-size: .85rem; }
+input { width: 100%; }
+.foot { font-size: .75rem; opacity: .6; }
