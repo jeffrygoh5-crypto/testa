@@ -264,7 +264,38 @@ function newGame(fen) {
 }
 
 // ---------- Event ----------
+// Seret bidak (mouse dan sentuhan). Ketukan biasa tetap ditangani oleh handler klik di bawah.
+let drag = null, dragEnd = 0;
+const canMove = () => !edit && !busy && !game.isGameOver() && game.turn() === user;
+$('board').addEventListener('pointerdown', (e) => {
+  const sq = e.target.closest('.sq')?.dataset.sq;
+  const p = sq && canMove() && game.get(sq);
+  if (p && p.color === user) drag = { from: sq, x: e.clientX, y: e.clientY, ghost: null, p };
+});
+addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  if (!drag.ghost) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+    selected = drag.from; render();
+    $('board').querySelector(`[data-sq=${drag.from}]`).classList.add('drag-from');
+    drag.ghost = Object.assign(document.createElement('div'), { className: 'ghost p-' + drag.p.color, textContent: GLYPH[drag.p.type] });
+    document.body.append(drag.ghost);
+  }
+  drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
+});
+const endDrag = (e) => {
+  const d = drag; drag = null;
+  if (!d?.ghost) return;
+  d.ghost.remove(); dragEnd = Date.now();
+  const to = e.type === 'pointerup' && document.elementFromPoint(e.clientX, e.clientY)?.closest('#board .sq')?.dataset.sq;
+  if (to && canMove() && game.moves({ square: d.from, verbose: true }).some((m) => m.to === to)) return userMove(d.from, to);
+  render(); // dilepas di luar petak sah: bidak kembali, tetap terpilih
+};
+addEventListener('pointerup', endDrag);
+addEventListener('pointercancel', endDrag);
+
 $('board').addEventListener('click', (e) => {
+  if (Date.now() - dragEnd < 400) return; // klik sisa dari seretan
   const sq = e.target.closest('.sq')?.dataset.sq;
   if (sq && edit) {
     const [r, f] = idx(sq);

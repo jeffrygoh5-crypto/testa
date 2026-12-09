@@ -7,7 +7,7 @@ h1 { font-size: 1.25rem; margin: 0 0 8px; } h1 small { font-weight: 400; opacity
 #evalbar { height: 8px; background: #333; border-radius: 4px; overflow: hidden; }
 #evalfill { height: 100%; width: 50%; background: #eee; transition: width .3s; }
 #evaltext { font-size: .85rem; opacity: .8; min-height: 1.3em; margin: 4px 0 8px; }
-#board { display: grid; grid-template-columns: repeat(8, var(--sq)); width: calc(var(--sq) * 8); margin: 0 auto; border: 2px solid #444; touch-action: manipulation; }
+#board { display: grid; grid-template-columns: repeat(8, var(--sq)); width: calc(var(--sq) * 8); margin: 0 auto; border: 2px solid #444; touch-action: none; }
 .sq { width: var(--sq); height: var(--sq); display: flex; align-items: center; justify-content: center; font-size: calc(var(--sq) * .78); line-height: 1; position: relative; user-select: none; }
 .sq.l { background: #eed9b6; } .sq.d { background: #b58863; }
 .sq.sel { background: #f6f669 !important; }
@@ -33,3 +33,5 @@ input { width: 100%; }
 button.primary { background: #2e7d4f; border-color: #2ecc71; }
 details { display: grid; gap: 8px; } details[open] > summary { margin-bottom: 8px; } summary { cursor: pointer; font-size: .9rem; }
 details > button { margin-top: 8px; }
+.sq.drag-from { color: transparent !important; -webkit-text-stroke: 0 !important; }
+.ghost { position: fixed; z-index: 10; pointer-events: none; transform: translate(-50%, -55%); font-size: calc(var(--sq) * .95); line-height: 1; user-select: none; }

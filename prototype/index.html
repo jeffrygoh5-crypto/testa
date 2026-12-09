@@ -15,7 +15,7 @@ h1 { font-size: 1.25rem; margin: 0 0 8px; } h1 small { font-weight: 400; opacity
 #evalbar { height: 8px; background: #333; border-radius: 4px; overflow: hidden; }
 #evalfill { height: 100%; width: 50%; background: #eee; transition: width .3s; }
 #evaltext { font-size: .85rem; opacity: .8; min-height: 1.3em; margin: 4px 0 8px; }
-#board { display: grid; grid-template-columns: repeat(8, var(--sq)); width: calc(var(--sq) * 8); margin: 0 auto; border: 2px solid #444; touch-action: manipulation; }
+#board { display: grid; grid-template-columns: repeat(8, var(--sq)); width: calc(var(--sq) * 8); margin: 0 auto; border: 2px solid #444; touch-action: none; }
 .sq { width: var(--sq); height: var(--sq); display: flex; align-items: center; justify-content: center; font-size: calc(var(--sq) * .78); line-height: 1; position: relative; user-select: none; }
 .sq.l { background: #eed9b6; } .sq.d { background: #b58863; }
 .sq.sel { background: #f6f669 !important; }
@@ -41,6 +41,8 @@ input { width: 100%; }
 button.primary { background: #2e7d4f; border-color: #2ecc71; }
 details { display: grid; gap: 8px; } details[open] > summary { margin-bottom: 8px; } summary { cursor: pointer; font-size: .9rem; }
 details > button { margin-top: 8px; }
+.sq.drag-from { color: transparent !important; -webkit-text-stroke: 0 !important; }
+.ghost { position: fixed; z-index: 10; pointer-events: none; transform: translate(-50%, -55%); font-size: calc(var(--sq) * .95); line-height: 1; user-select: none; }
 </style>
 </head>
 <body>
@@ -381,7 +383,38 @@ function newGame(fen) {
 }
 
 // ---------- Event ----------
+// Seret bidak (mouse dan sentuhan). Ketukan biasa tetap ditangani oleh handler klik di bawah.
+let drag = null, dragEnd = 0;
+const canMove = () => !edit && !busy && !game.isGameOver() && game.turn() === user;
+$('board').addEventListener('pointerdown', (e) => {
+  const sq = e.target.closest('.sq')?.dataset.sq;
+  const p = sq && canMove() && game.get(sq);
+  if (p && p.color === user) drag = { from: sq, x: e.clientX, y: e.clientY, ghost: null, p };
+});
+addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  if (!drag.ghost) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+    selected = drag.from; render();
+    $('board').querySelector(`[data-sq=${drag.from}]`).classList.add('drag-from');
+    drag.ghost = Object.assign(document.createElement('div'), { className: 'ghost p-' + drag.p.color, textContent: GLYPH[drag.p.type] });
+    document.body.append(drag.ghost);
+  }
+  drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
+});
+const endDrag = (e) => {
+  const d = drag; drag = null;
+  if (!d?.ghost) return;
+  d.ghost.remove(); dragEnd = Date.now();
+  const to = e.type === 'pointerup' && document.elementFromPoint(e.clientX, e.clientY)?.closest('#board .sq')?.dataset.sq;
+  if (to && canMove() && game.moves({ square: d.from, verbose: true }).some((m) => m.to === to)) return userMove(d.from, to);
+  render(); // dilepas di luar petak sah: bidak kembali, tetap terpilih
+};
+addEventListener('pointerup', endDrag);
+addEventListener('pointercancel', endDrag);
+
 $('board').addEventListener('click', (e) => {
+  if (Date.now() - dragEnd < 400) return; // klik sisa dari seretan
   const sq = e.target.closest('.sq')?.dataset.sq;
   if (sq && edit) {
     const [r, f] = idx(sq);

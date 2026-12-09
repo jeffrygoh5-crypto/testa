@@ -63,6 +63,23 @@ ok(/^Langkah terbaik: /.test(await page.locator('#feedback').textContent()) && (
 await page.click('#undoBtn'); await turn();
 ok((await page.locator('[data-sq=e2]').textContent()) !== '', 'ulangi langkah mengembalikan bidak ke e2');
 
+// Seret bidak: e2 ke e4 dengan mouse.
+const center = async (sq) => { const b = await page.locator(`[data-sq=${sq}]`).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+await page.click('#newBtn'); await turn();
+await page.locator('#board').scrollIntoViewIfNeeded();
+await page.mouse.move(...await center('e2')); await page.mouse.down();
+await page.mouse.move(...await center('e3'), { steps: 5 });
+ok(await page.locator('.ghost').count() === 1, 'bidak terangkat saat diseret');
+await page.mouse.move(...await center('e4'), { steps: 5 }); await page.mouse.up();
+ok(await page.locator('.ghost').count() === 0, 'bidak dilepas');
+await page.waitForFunction(() => document.getElementById('feedback').textContent.startsWith('e4:'), null, { timeout: 60000 });
+ok(true, 'seret e2 ke e4 menjalankan langkah');
+await turn();
+// Seret ke petak tidak sah: bidak kembali.
+await page.mouse.move(...await center('d2')); await page.mouse.down();
+await page.mouse.move(...await center('a4'), { steps: 5 }); await page.mouse.up();
+ok((await page.locator('[data-sq=d2]').textContent()) !== '' && (await page.locator('[data-sq=a4]').textContent()) === '', 'seret ke petak tidak sah: bidak kembali');
+
 // Mode bantuan + main sebagai Hitam
 await page.selectOption('#mode', 'bantu');
 await page.selectOption('#color', 'b');
