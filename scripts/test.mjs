@@ -28,6 +28,10 @@ await page.goto(url);
 await turn();
 ok(true, 'mesin Stockfish siap, giliran Putih');
 
+// Tombol tidak boleh diam: ulangi langkah sebelum ada langkah memberi pesan.
+await page.click('#undoBtn');
+ok(/Belum ada langkah/.test(await page.locator('#feedback').textContent()), 'ulangi langkah tanpa riwayat memberi pesan');
+
 // Mode belajar: e2e4 lalu menunggu penilaian dan balasan lawan.
 await click('e2'); await click('e4');
 await page.waitForFunction(() => document.getElementById('feedback').textContent.startsWith('e4:'), null, { timeout: 60000 });
@@ -36,6 +40,20 @@ const fb = await page.locator('#feedback').textContent();
 ok(/^e4: /.test(fb), `umpan balik langkah: "${fb}"`);
 ok(/Evaluasi/.test(await page.locator('#evaltext').textContent()), 'evaluasi tampil');
 ok((await page.locator('.sq.last').count()) === 2, 'langkah terakhir ditandai');
+
+// Tombol ditekan saat mesin berpikir: harus ada respons, petunjuk muncul begitu siap, penilaian tidak hilang.
+await click('d2'); await click('d4');
+await page.click('#hintBtn');
+ok(/sedang berpikir/.test(await page.locator('#feedback').textContent()), 'langkah terbaik saat mesin berpikir memberi pesan tunggu');
+await turn();
+const fb2 = await page.locator('#feedback').textContent();
+ok(/^d4: .*Langkah terbaik: /.test(fb2) && (await page.locator('.sq.hint').count()) === 2, `petunjuk antrean muncul + penilaian tetap: "${fb2}"`);
+await page.click('#undoBtn'); await turn();
+
+// Ulangi langkah saat lawan sedang berpikir harus tetap jalan.
+await click('g1'); await click('f3');
+await page.click('#undoBtn'); await turn();
+ok((await page.locator('[data-sq=g1]').textContent()) !== '' && (await page.locator('[data-sq=f3]').textContent()) === '', 'ulangi langkah saat mesin berpikir tetap mengembalikan kuda');
 
 // Tombol petunjuk
 await page.click('#hintBtn');

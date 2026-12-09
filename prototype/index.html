@@ -197,6 +197,8 @@ let current = null; // analisis posisi sekarang (giliran pengguna)
 let last = null; // langkah terakhir
 let selected = null;
 let hint = null; // {from,to}
+let wantHint = false; // tombol petunjuk ditekan saat mesin berpikir
+let pendingGrade = ''; // penilaian langkah terakhir, dipertahankan saat petunjuk muncul
 
 const orientation = () => ((user === 'w') !== flipped ? 'w' : 'b');
 const setStatus = (t) => { $('status').textContent = t; };
@@ -239,10 +241,10 @@ function render() {
   $('board').replaceChildren(frag);
 }
 
-function showHint() {
+function showHint(prefix = '') {
   if (!current) return;
   hint = { from: current.best.slice(0, 2), to: current.best.slice(2, 4) };
-  setFeedback(`Langkah terbaik: ${sanOf(current.fen, current.best)}. ${fmt(current, current.fen)}`);
+  setFeedback(`${prefix ? prefix + ' ' : ''}Langkah terbaik: ${sanOf(current.fen, current.best)}. ${fmt(current, current.fen)}`);
   render();
 }
 
@@ -270,7 +272,8 @@ async function step() {
   if (g !== gen) return;
   current = { fen, ...r };
   hint = null;
-  if ($('mode').value === 'bantu') { showEval(current, fen); showHint(); }
+  const grade = pendingGrade; pendingGrade = '';
+  if ($('mode').value === 'bantu' || wantHint) { wantHint = false; showEval(current, fen); showHint(grade); }
   busy = false;
   setStatus(game.inCheck() ? 'Giliran Anda (skak!)' : 'Giliran Anda');
   render();
@@ -296,7 +299,8 @@ async function userMove(from, to) {
   const best = uci === before.best;
   const label = best ? 'Langkah terbaik!' : loss <= 20 ? 'Sangat baik.' : loss <= 60 ? 'Bagus.'
     : loss <= 150 ? 'Kurang akurat.' : loss <= 300 ? 'Kesalahan.' : 'Kesalahan besar.';
-  setFeedback(best ? `${last.san}: ${label}` : `${last.san}: ${label} Lebih baik: ${sanOf(before.fen, before.best)}.`);
+  pendingGrade = best ? `${last.san}: ${label}` : `${last.san}: ${label} Lebih baik: ${sanOf(before.fen, before.best)}.`;
+  setFeedback(pendingGrade);
   return step();
 }
 
@@ -370,7 +374,7 @@ function newGame(fen) {
   game = fen ? new Chess(fen) : new Chess();
   user = fen ? game.turn() : $('color').value;
   if (fen) $('color').value = user;
-  flipped = false; last = null; selected = null; hint = null; current = null;
+  flipped = false; last = null; selected = null; hint = null; current = null; wantHint = false; pendingGrade = '';
   $('evalfill').style.width = '50%'; $('evaltext').textContent = '';
   setFeedback(`Ketuk bidak, lalu ketuk petak tujuan.${engineName ? ` Mesin: ${engineName}.` : ''}`);
   step();
@@ -392,12 +396,24 @@ $('board').addEventListener('click', (e) => {
   selected = p && p.color === user ? sq : null;
   render();
 });
-$('hintBtn').onclick = () => { if (!busy && !edit && current) showHint(); };
+const editFirst = 'Selesaikan atau batalkan "Atur posisi" dulu.';
+$('hintBtn').onclick = () => {
+  if (edit) return setFeedback(editFirst);
+  if (game.isGameOver()) return setFeedback('Permainan sudah selesai. Tekan "Ulangi langkah" atau "Game baru".');
+  if (busy || !current || current.fen !== game.fen()) {
+    wantHint = true;
+    return setFeedback('Mesin sedang berpikir. Langkah terbaik akan muncul sebentar lagi…');
+  }
+  showHint();
+};
 $('flipBtn').onclick = () => { flipped = !flipped; render(); };
 $('undoBtn').onclick = () => {
-  if (busy || edit || game.history().length < 2) return;
-  game.undo(); game.undo();
-  gen++; last = null; selected = null; hint = null;
+  if (edit) return setFeedback(editFirst);
+  if (!game.history().length) return setFeedback('Belum ada langkah untuk diulang.');
+  gen++; // hentikan proses mesin yang sedang berjalan; hasilnya diabaikan
+  game.undo(); // mundur sampai giliran Anda lagi (langkah lawan + langkah Anda)
+  while (game.turn() !== user && game.history().length) game.undo();
+  last = null; selected = null; hint = null; current = null; wantHint = false; pendingGrade = '';
   setFeedback('Langkah diulang.');
   step();
 };
