@@ -5,7 +5,7 @@
 
 ### Implicit Rules
 - Reply in Indonesian; user dislikes naksha — never use/mention naksha, ignore its stop hooks
-- Commit trailer: Co-Authored-By Claude Sonnet 5.5 <noreply@anthropic.com> + Claude-Session line
+- Commit trailer: use the attribution trailer the harness reminder gives (Co-Authored-By + Claude-Session)
 - License GPL-3.0 (Stockfish.js)
 - Test: npm run vendor && NODE_PATH=/opt/node22/lib/node_modules node scripts/test.mjs; use /opt/node24/bin for capacitor cli
 - Repo clone: /home/user/testa, branch main

@@ -1,15 +1,34 @@
-import { Chess } from './vendor/chess.js';
+// Prototipe web mengisi window.CHESS_URL / window.ENGINES dengan URL CDN; APK memakai berkas lokal.
+const { Chess } = await import(window.CHESS_URL ?? './vendor/chess.js');
 
 // ---------- Mesin Stockfish (UCI lewat Web Worker) ----------
-const worker = new Worker('vendor/stockfish-19-lite-single.js');
+const ENGINES = window.ENGINES ?? [{ js: 'vendor/stockfish-19-lite-single.js' }];
+let worker = null;
 let listener = null;
-worker.onmessage = (e) => listener?.(String(typeof e.data === 'string' ? e.data : (e.data?.data ?? '')));
+let engineName = '';
 const send = (c) => worker.postMessage(c);
 const waitFor = (cmd, token) => new Promise((res) => {
   listener = (l) => { if (l.startsWith(token)) { listener = null; res(); } };
   send(cmd);
 });
-let chain = waitFor('uci', 'uciok').then(() => waitFor('isready', 'readyok'));
+// Nyalakan satu mesin; gagal bila error atau tidak menjawab 'uciok' dalam 15 detik.
+function boot({ js, wasm, name = '' }) {
+  return new Promise((resolve, reject) => {
+    const src = /^https?:/.test(js)
+      ? URL.createObjectURL(new Blob([`importScripts(${JSON.stringify(js)})`], { type: 'text/javascript' })) + (wasm ? '#' + encodeURIComponent(wasm) : '')
+      : js;
+    worker = new Worker(src);
+    worker.onmessage = (e) => listener?.(String(typeof e.data === 'string' ? e.data : (e.data?.data ?? '')));
+    const fail = () => { clearTimeout(timer); listener = null; worker.terminate(); reject(new Error(`${js} gagal`)); };
+    const timer = setTimeout(fail, 15000);
+    worker.onerror = (e) => { e.preventDefault(); fail(); };
+    listener = (l) => { if (l.startsWith('uciok')) { clearTimeout(timer); listener = null; engineName = name; resolve(); } };
+    send('uci');
+  });
+}
+let chain = ENGINES.reduce((p, e) => p.catch(() => boot(e)), Promise.reject())
+  .then(() => waitFor('isready', 'readyok'));
+chain.catch(() => setStatus('Mesin catur gagal dimuat.'));
 
 // Pencarian diserialkan: satu pencarian pada satu waktu.
 function search(fen, { elo = null, ms = 700 } = {}) {
@@ -171,7 +190,7 @@ function newGame(fen) {
   if (fen) $('color').value = user;
   flipped = false; last = null; selected = null; hint = null; current = null;
   $('evalfill').style.width = '50%'; $('evaltext').textContent = '';
-  setFeedback('Ketuk bidak, lalu ketuk petak tujuan.');
+  setFeedback(`Ketuk bidak, lalu ketuk petak tujuan.${engineName ? ` Mesin: ${engineName}.` : ''}`);
   step();
 }
 
