@@ -30,19 +30,30 @@ let chain = ENGINES.reduce((p, e) => p.catch(() => boot(e)), Promise.reject())
   .then(() => waitFor('isready', 'readyok'));
 chain.catch(() => setStatus('Mesin catur gagal dimuat.'));
 
-// Pencarian diserialkan: satu pencarian pada satu waktu.
-function search(fen, { elo = null, ms = 300 } = {}) {
+// Pencarian diserialkan: satu pencarian pada satu waktu. onInfo menerima variasi terbaik selama mesin berpikir;
+// stale() true = posisi sudah berubah, pencarian dilewati.
+let searching = false;
+const stopSearch = () => { if (searching) send('stop'); };
+function search(fen, { elo = null, ms = 300, multipv = 1, onInfo = null, stale = null } = {}) {
   const job = chain.then(() => new Promise((resolve) => {
-    let last = { cp: 0, mate: null, pv: [] };
+    if (stale?.()) return resolve(null);
+    const lines = [];
+    let depth = 0;
     listener = (l) => {
       if (l.startsWith('info') && !/bound/.test(l)) {
         const m = l.match(/score (cp|mate) (-?\d+)/);
-        if (m) last = { cp: m[1] === 'cp' ? +m[2] : null, mate: m[1] === 'mate' ? +m[2] : null, pv: (l.match(/ pv (.+)$/)?.[1] ?? '').split(' ').filter(Boolean) };
+        const pv = (l.match(/ pv (.+)$/)?.[1] ?? '').split(' ').filter(Boolean);
+        if (!m || !pv.length) return;
+        depth = +(l.match(/ depth (\d+)/)?.[1] ?? depth);
+        lines[+(l.match(/ multipv (\d+)/)?.[1] ?? 1) - 1] = { cp: m[1] === 'cp' ? +m[2] : null, mate: m[1] === 'mate' ? +m[2] : null, pv };
+        onInfo?.(lines, depth);
       } else if (l.startsWith('bestmove')) {
-        listener = null;
-        resolve({ ...last, best: l.split(' ')[1] });
+        listener = null; searching = false;
+        resolve({ ...(lines[0] ?? { cp: 0, mate: null, pv: [] }), best: l.split(' ')[1], lines, depth });
       }
     };
+    searching = true;
+    send(`setoption name MultiPV value ${multipv}`);
     send(`setoption name UCI_LimitStrength value ${elo ? 'true' : 'false'}`);
     if (elo) send(`setoption name UCI_Elo value ${elo}`);
     send(`position fen ${fen}`);
@@ -83,14 +94,15 @@ let hint = null; // {from,to}
 let wantHint = false; // tombol petunjuk ditekan saat mesin berpikir
 let pendingGrade = ''; // penilaian langkah terakhir, dipertahankan saat petunjuk muncul
 
-const orientation = () => ((user === 'w') !== flipped ? 'w' : 'b');
+const analysisMode = () => $('mode').value === 'analisis';
+const orientation = () => (((analysisMode() ? 'w' : user) === 'w') !== flipped ? 'w' : 'b');
 const setStatus = (t) => { $('status').textContent = t; };
 const setFeedback = (t) => { $('feedback').textContent = t; };
 
 function showEval(r, fen) {
   const pct = r.mate != null ? ((r.mate * (fen.split(' ')[1] === 'w' ? 1 : -1)) > 0 ? 100 : 0)
     : 100 / (1 + Math.exp(-(r.cp * (fen.split(' ')[1] === 'w' ? 1 : -1)) / 400));
-  $('evalfill').style.width = `${pct}%`;
+  $('evalfill').style.height = `${pct}%`;
   $('evaltext').textContent = fmt(r, fen);
 }
 
@@ -122,6 +134,21 @@ function render() {
     }
   }
   $('board').replaceChildren(frag);
+  $('evalbar').classList.toggle('flip', o === 'b');
+  drawArrow();
+}
+
+// Panah langkah terbaik di atas papan (koordinat SVG = petak, 0..8).
+function drawArrow() {
+  const svg = $('arrows');
+  if (!hint || edit) return svg.replaceChildren();
+  const o = orientation();
+  const xy = (sq) => { const f = sq.charCodeAt(0) - 97, r = 8 - +sq[1]; return o === 'w' ? [f + 0.5, r + 0.5] : [7.5 - f, 7.5 - r]; };
+  const [x1, y1] = xy(hint.from), [x2, y2] = xy(hint.to);
+  const L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L, h = 0.45, w = 0.3;
+  const bx = x2 - ux * h, by = y2 - uy * h;
+  svg.innerHTML = `<line x1="${x1}" y1="${y1}" x2="${bx}" y2="${by}" stroke-width=".22" stroke-linecap="round"/>`
+    + `<polygon points="${x2},${y2} ${bx - uy * w},${by + ux * w} ${bx + uy * w},${by - ux * w}"/>`;
 }
 
 function showHint(prefix = '') {
@@ -132,9 +159,58 @@ function showHint(prefix = '') {
 }
 
 // ---------- Alur permainan ----------
+// Variasi utama dalam notasi SAN, mis. "1. e4 e5 2. Nf3".
+function pvSan(fen, pv) {
+  const g = new Chess(fen); const out = [];
+  for (const u of pv.slice(0, 10)) {
+    const n = g.moveNumber(), t = g.turn();
+    let m; try { m = g.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); } catch { break; }
+    out.push((t === 'w' ? `${n}. ` : out.length ? '' : `${n}… `) + m.san);
+  }
+  return out.join(' ');
+}
+let paintAt = 0;
+function showLines(fen, lines, depth, done) {
+  const top = lines[0];
+  if (!top || (!done && Date.now() - paintAt < 150)) return; // batasi gambar ulang saat mesin mengirim banyak info
+  paintAt = Date.now();
+  current = { fen, ...top, best: top.pv[0] };
+  hint = { from: top.pv[0].slice(0, 2), to: top.pv[0].slice(2, 4) };
+  showEval(top, fen);
+  $('evaltext').textContent += ` · kedalaman ${depth}${done ? ' (selesai)' : ''}`;
+  const sign = fen.split(' ')[1] === 'w' ? 1 : -1;
+  $('lines').replaceChildren(...lines.filter(Boolean).map((l) => {
+    const li = document.createElement('li'), b = document.createElement('b');
+    b.textContent = l.mate != null ? `#${l.mate * sign}` : `${l.cp * sign >= 0 ? '+' : ''}${((l.cp * sign) / 100).toFixed(2)}`;
+    li.append(b, ' ' + pvSan(fen, l.pv));
+    return li;
+  }));
+  setFeedback(`Langkah terbaik: ${sanOf(fen, top.pv[0])}. Panah hijau di papan.`);
+  drawArrow();
+}
+
+// Analisis bebas: gerakkan bidak kedua warna, mesin menganalisis terus sampai posisi berubah.
+async function live(g) {
+  user = game.turn(); busy = false; wantHint = false; pendingGrade = '';
+  if (game.isGameOver()) {
+    hint = null; current = null; render(); $('lines').replaceChildren();
+    return setStatus(game.isCheckmate() ? `Skakmat! ${game.turn() === 'w' ? 'Hitam' : 'Putih'} menang.` : 'Remis.');
+  }
+  setStatus(`Giliran ${game.turn() === 'w' ? 'Putih' : 'Hitam'} · gerakkan bidak mana pun`);
+  const fen = game.fen();
+  paintAt = 0; setFeedback('Mesin menganalisis…'); // jangan tampilkan saran posisi sebelumnya
+  const stale = () => g !== gen || game.fen() !== fen || !analysisMode();
+  stopSearch();
+  const r = await search(fen, { ms: 8000, multipv: 3, stale, onInfo: (lines, depth) => { if (!stale()) showLines(fen, lines, depth, false); } });
+  if (r && !stale()) showLines(fen, r.lines, r.depth, true);
+}
+
 async function step() {
   const g = gen;
   render();
+  $('lines').hidden = !analysisMode();
+  document.body.classList.toggle('analisis', analysisMode()); // sembunyikan pilihan lawan/warna
+  if (analysisMode()) return live(g);
   if (game.isGameOver()) {
     busy = false;
     setStatus(game.isCheckmate() ? `Skakmat! ${game.turn() === user ? 'Anda kalah.' : 'Anda menang.'}` : 'Remis.');
@@ -163,6 +239,11 @@ async function step() {
 }
 
 async function userMove(from, to) {
+  if (analysisMode()) {
+    last = game.move({ from, to, promotion: 'q' }); // shortcut: promosi selalu Ratu
+    selected = null; hint = null;
+    return step();
+  }
   const g = gen;
   busy = true;
   const before = current;
@@ -240,7 +321,7 @@ function renderPalette() {
 }
 
 function openEditor() {
-  gen++; busy = false; selected = null; hint = null; last = null; current = null;
+  gen++; stopSearch(); busy = false; selected = null; hint = null; last = null; current = null;
   edit = { b: cloneBoard(game.board()), pick: 'wp' };
   $('editTurn').value = game.turn();
   $('editor').hidden = false; $('editBtn').hidden = true;
@@ -253,13 +334,13 @@ function closeEditor() { edit = null; $('editor').hidden = true; $('editBtn').hi
 
 function newGame(fen) {
   closeEditor();
-  gen++;
+  gen++; stopSearch();
   game = fen ? new Chess(fen) : new Chess();
   user = fen ? game.turn() : $('color').value;
   if (fen) $('color').value = user;
   flipped = false; last = null; selected = null; hint = null; current = null; wantHint = false; pendingGrade = '';
-  $('evalfill').style.width = '50%'; $('evaltext').textContent = '';
-  setFeedback(`Ketuk bidak, lalu ketuk petak tujuan.${engineName ? ` Mesin: ${engineName}.` : ''}`);
+  $('evalfill').style.height = '50%'; $('evaltext').textContent = '';
+  setFeedback(analysisMode() ? 'Gerakkan bidak putih atau hitam. Panah hijau = langkah terbaik menurut mesin.' : 'Ketuk atau seret bidak ke petak tujuan.');
   step();
 }
 
@@ -347,15 +428,22 @@ $('flipBtn').onclick = () => { flipped = !flipped; render(); };
 $('undoBtn').onclick = () => {
   if (edit) return setFeedback(editFirst);
   if (!game.history().length) return setFeedback('Belum ada langkah untuk diulang.');
-  gen++; // hentikan proses mesin yang sedang berjalan; hasilnya diabaikan
-  game.undo(); // mundur sampai giliran Anda lagi (langkah lawan + langkah Anda)
-  while (game.turn() !== user && game.history().length) game.undo();
+  gen++; stopSearch(); // hentikan proses mesin yang sedang berjalan; hasilnya diabaikan
+  game.undo(); // analisis bebas: mundur satu langkah; main: mundur sampai giliran Anda lagi
+  if (!analysisMode()) while (game.turn() !== user && game.history().length) game.undo();
   last = null; selected = null; hint = null; current = null; wantHint = false; pendingGrade = '';
   setFeedback('Langkah diulang.');
   step();
 };
 $('newBtn').onclick = () => newGame();
-$('mode').onchange = () => { if (current && !busy) { if ($('mode').value === 'bantu') { showEval(current, current.fen); showHint(); } else { hint = null; render(); } } };
+$('mode').onchange = () => {
+  if (edit) return;
+  gen++; stopSearch();
+  current = null; hint = null; wantHint = false; pendingGrade = ''; selected = null;
+  if (!analysisMode()) user = $('color').value;
+  setFeedback(analysisMode() ? 'Analisis bebas: gerakkan bidak putih atau hitam.' : 'Ketuk atau seret bidak ke petak tujuan.');
+  step();
+};
 $('fenBtn').onclick = () => {
   try {
     const g = new Chess($('fen').value.trim());
@@ -377,8 +465,8 @@ $('analyzeBtn').onclick = () => {
   const turn = $('editTurn').value;
   const err = checkPosition(edit.b, turn);
   if (err) return setFeedback(err);
-  $('mode').value = 'bantu'; // analisis = langsung tampilkan langkah terbaik
+  $('mode').value = 'analisis'; // langsung tampilkan langkah terbaik dan variasinya
   newGame(fenOf(edit.b, turn));
 };
 
-chain.then(() => newGame());
+chain.then(() => { if (engineName) $('engine').textContent = engineName; newGame(); });

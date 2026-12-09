@@ -19,13 +19,14 @@ await page.route('https://cdn.jsdelivr.net/npm/**', async (route) => {
 });
 await page.route('http://proto.test/', (r) => r.fulfill({ body: html, contentType: 'text/html' }));
 await page.goto('http://proto.test/');
-await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('Giliran Anda'), null, { timeout: 90000 });
-const fb = await page.locator('#feedback').textContent();
-console.log(csp ? '[csp]' : '[biasa]', fb);
+await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('Giliran Putih'), null, { timeout: 90000 });
+const fb = await page.locator('#engine').textContent();
+console.log(csp ? '[csp]' : '[biasa]', 'mesin:', fb);
+await page.waitForFunction(() => document.querySelector('#arrows polygon') && document.querySelectorAll('#lines li').length === 3, null, { timeout: 90000 });
 await page.locator('[data-sq=e2]').click(); await page.locator('[data-sq=e4]').click();
-await page.waitForFunction(() => document.getElementById('feedback').textContent.startsWith('e4:'), null, { timeout: 90000 });
-await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('Giliran Anda'), null, { timeout: 90000 });
-console.log(csp ? '[csp]' : '[biasa]', await page.locator('#feedback').textContent(), '| lawan membalas:', (await page.locator('.sq.last').count()) === 2);
+await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('Giliran Hitam'), null, { timeout: 90000 });
+await page.waitForFunction(() => /Langkah terbaik: /.test(document.getElementById('feedback').textContent), null, { timeout: 90000 });
+console.log(csp ? '[csp]' : '[biasa]', await page.locator('#feedback').textContent(), '|', await page.locator('#evaltext').textContent());
 if (process.argv[3]) await page.screenshot({ path: process.argv[3] });
 const expect = csp ? /asm\.js/ : /WASM/;
 if (!expect.test(fb) || errors.length) { console.error('GAGAL', fb, errors); process.exit(1); }

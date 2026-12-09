@@ -25,8 +25,23 @@ const turn = async () => { await page.waitForFunction(() => document.getElementB
 const click = (sq) => page.locator(`[data-sq=${sq}]`).click();
 
 await page.goto(url);
-await turn();
-ok(true, 'mesin Stockfish siap, giliran Putih');
+// Mode awal: analisis bebas.
+await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('Giliran Putih'), null, { timeout: 60000 });
+ok(true, 'mesin Stockfish siap, mode analisis bebas');
+await page.waitForFunction(() => document.querySelectorAll('#lines li').length === 3 && document.querySelector('#arrows polygon'), null, { timeout: 30000 });
+ok(/kedalaman \d+/.test(await page.locator('#evaltext').textContent()), `analisis: 3 variasi, panah, ${await page.locator('#evaltext').textContent()}`);
+await click('e2'); await click('e4');
+await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('Giliran Hitam'), null, { timeout: 30000 });
+await click('e7'); await click('e5');
+await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('Giliran Putih'), null, { timeout: 30000 });
+ok((await page.locator('[data-sq=e5]').textContent()) !== '' && (await page.locator('[data-sq=e4]').textContent()) !== '', 'analisis: bisa menggerakkan bidak putih dan hitam');
+await page.click('#undoBtn');
+await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('Giliran Hitam'), null, { timeout: 30000 });
+ok((await page.locator('[data-sq=e5]').textContent()) === '' && (await page.locator('[data-sq=e7]').textContent()) !== '', 'analisis: ulangi langkah mundur satu langkah');
+// Mode belajar melawan mesin.
+await page.selectOption('#mode', 'belajar');
+await page.click('#newBtn'); await turn();
+ok((await page.locator('#lines').isHidden()), 'mode belajar: daftar variasi disembunyikan');
 
 // Tombol tidak boleh diam: ulangi langkah sebelum ada langkah memberi pesan.
 await page.click('#undoBtn');
@@ -116,14 +131,17 @@ await pick('bp'); for (const sq of ['f7', 'g7', 'h7']) await click(sq);
 await pick('wp'); await click('c3'); await click('c3'); // ketuk dua kali = hapus
 ok((await page.locator('[data-sq=c3]').textContent()) === '', 'ketuk ulang menghapus bidak');
 await page.selectOption('#editTurn', 'w');
-await page.click('#analyzeBtn'); await turn();
+await page.click('#analyzeBtn');
+await page.waitForFunction(() => /Langkah terbaik: Ra8/.test(document.getElementById('feedback').textContent), null, { timeout: 30000 });
 ok(/Langkah terbaik: Ra8/.test(await page.locator('#feedback').textContent()) && !(await page.locator('#editor').isVisible()), 'editor: analisis menemukan Ra8#');
 
 // FEN (lanjutan): posisi skakmat dalam 1
 await page.click('summary');
 await page.fill('#fen', '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1');
-await page.click('#fenBtn'); await turn();
-ok(/Ra8/.test(await page.locator('#feedback').textContent()), 'FEN: menemukan Ra8# (skakmat dalam 1)');
+await page.fill('#fen', '6k1/5ppp/8/8/8/8/5PPP/1R4K1 w - - 0 1');
+await page.click('#fenBtn');
+await page.waitForFunction(() => /Langkah terbaik: Rb8/.test(document.getElementById('feedback').textContent), null, { timeout: 30000 });
+ok(/Rb8/.test(await page.locator('#feedback').textContent()), 'FEN: menemukan Rb8# (skakmat dalam 1)');
 await page.fill('#fen', 'bukan fen'); await page.click('#fenBtn');
 ok(/tidak valid/.test(await page.locator('#feedback').textContent()), 'FEN tidak valid ditolak');
 
@@ -133,7 +151,7 @@ ok(errors.length === 0, `tanpa error JS (${errors.join('; ') || 'nol'})`);
   const ctx = await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 844 } });
   const tp = await ctx.newPage();
   await tp.goto(url);
-  await tp.waitForFunction(() => document.getElementById('status').textContent.startsWith('Giliran Anda'), null, { timeout: 60000 });
+  await tp.waitForFunction(() => document.getElementById('status').textContent.startsWith('Giliran Putih'), null, { timeout: 60000 });
   await tp.locator('#board').scrollIntoViewIfNeeded();
   const cdp = await ctx.newCDPSession(tp);
   const ctr = async (sq) => { const b = await tp.locator(`[data-sq=${sq}]`).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
@@ -143,10 +161,12 @@ ok(errors.length === 0, `tanpa error JS (${errors.join('; ') || 'nol'})`);
   for (const sq of ['e3', 'e4']) await touch('touchMove', await ctr(sq));
   ok(await tp.locator('.ghost').count() === 1, 'sentuhan: bidak terangkat');
   await touch('touchEnd');
-  await tp.waitForFunction(() => document.getElementById('feedback').textContent.startsWith('e4:'), null, { timeout: 60000 });
+  await tp.waitForFunction(() => document.getElementById('status').textContent.startsWith('Giliran Hitam'), null, { timeout: 60000 });
   ok((await tp.locator('[data-sq=e4]').textContent()) !== '', 'sentuhan: seret e2 ke e4 menjalankan langkah');
-  await tp.waitForFunction(() => document.getElementById('status').textContent.startsWith('Giliran Anda'), null, { timeout: 60000 });
-  ok(true, `balasan mesin selesai dalam ${Date.now() - t0} ms`);
+  await tp.waitForFunction(() => document.querySelector('#arrows polygon'), null, { timeout: 30000 });
+  ok(true, `panah langkah terbaik Hitam muncul dalam ${Date.now() - t0} ms`);
+  const vw = await tp.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+  ok(vw[0] <= vw[1], `layar HP 390px: tidak ada geser ke samping (${vw[0]} <= ${vw[1]})`);
   await ctx.close();
 }
 await browser.close(); server.close();

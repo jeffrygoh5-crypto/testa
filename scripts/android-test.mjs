@@ -17,9 +17,14 @@ const ok = (cond, msg) => { console.log(cond ? 'ok  -' : 'GAGAL -', msg); if (!c
 const shot = (name) => device.screenshot({ path: `android-${name}.png` });
 
 try {
-  await page.waitForFunction(() => document.getElementById('status')?.textContent.startsWith('Giliran Anda'), null, { timeout: 180000 });
+  await page.waitForFunction(() => document.getElementById('status')?.textContent.startsWith('Giliran Putih'), null, { timeout: 180000 });
   ok(true, 'Stockfish termuat di WebView Android');
-  await shot('1-siap');
+  await page.waitForFunction(() => document.querySelector('#arrows polygon') && document.querySelectorAll('#lines li').length === 3, null, { timeout: 120000 });
+  ok(true, `analisis bebas: panah + 3 variasi (${await page.locator('#evaltext').textContent()})`);
+  await shot('1-analisis');
+  await page.selectOption('#mode', 'belajar');
+  await page.click('#newBtn');
+  await page.waitForFunction(() => document.getElementById('status').textContent.startsWith('Giliran Anda'), null, { timeout: 120000 });
 
   await page.locator('[data-sq=e2]').click();
   await page.locator('[data-sq=e4]').click();
@@ -29,7 +34,8 @@ try {
   ok((await page.locator('.sq.last').count()) === 2, 'lawan membalas');
 
   await page.selectOption('#mode', 'bantu');
-  ok((await page.locator('.sq.hint').count()) === 2, 'mode bantuan menandai langkah terbaik');
+  await page.waitForFunction(() => document.querySelectorAll('.sq.hint').length === 2, null, { timeout: 60000 });
+  ok(true, 'mode bantuan menandai langkah terbaik');
   await shot('2-bantuan');
 } catch (e) {
   ok(false, `${e.message.split('\n')[0]} | status: ${await page.locator('#status').textContent().catch(() => '?')}`);

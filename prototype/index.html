@@ -6,16 +6,24 @@
 <title>Catur Belajar</title>
 <meta name="claude:search" content="Prototipe aplikasi catur Catur Belajar yang berjalan di browser dengan mesin Stockfish 19. Main melawan komputer di papan catur, langkah Anda dinilai, dan langkah terbaik bisa ditampilkan sebagai petunjuk. Ada mode belajar, mode bantuan, pilihan level lawan dan analisis posisi dari FEN. Mirip papan analisis catur online.">
 <style>
-:root { --sq: min(11.5vw, 56px); color-scheme: light dark; }
+:root { --sq: min(10.6vw, 56px); color-scheme: light dark; }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: system-ui, sans-serif; background: #1d1f21; color: #eee; }
 main { max-width: 520px; margin: 0 auto; padding: max(12px, env(safe-area-inset-top)) 12px 24px; }
 h1 { font-size: 1.25rem; margin: 0 0 8px; } h1 small { font-weight: 400; opacity: .6; font-size: .8rem; }
 #status { min-height: 1.4em; font-size: .95rem; margin-bottom: 6px; }
-#evalbar { height: 8px; background: #333; border-radius: 4px; overflow: hidden; }
-#evalfill { height: 100%; width: 50%; background: #eee; transition: width .3s; }
+#boardwrap { display: flex; gap: 6px; justify-content: center; }
+#evalbar { width: 14px; background: #333; border-radius: 3px; overflow: hidden; display: flex; flex-direction: column-reverse; }
+#evalbar.flip { flex-direction: column; }
+#evalfill { width: 100%; height: 50%; background: #eee; transition: height .3s; }
+#boardbox { position: relative; }
+#arrows { position: absolute; left: 2px; top: 2px; width: calc(var(--sq) * 8); height: calc(var(--sq) * 8); pointer-events: none; fill: #2ecc71; stroke: #2ecc71; opacity: .8; }
+#lines { margin: 4px 0 8px; padding-left: 1.6em; font: .85rem ui-monospace, Menlo, Consolas, monospace; }
+#lines li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 0; }
+#lines b { display: inline-block; min-width: 3.8em; color: #2ecc71; }
+#lines[hidden] { display: none; }
 #evaltext { font-size: .85rem; opacity: .8; min-height: 1.3em; margin: 4px 0 8px; }
-#board { display: grid; grid-template-columns: repeat(8, var(--sq)); width: calc(var(--sq) * 8); margin: 0 auto; border: 2px solid #444; touch-action: none; }
+#board { display: grid; grid-template-columns: repeat(8, var(--sq)); width: calc(var(--sq) * 8); border: 2px solid #444; touch-action: none; }
 .sq { width: var(--sq); height: var(--sq); display: flex; align-items: center; justify-content: center; font-size: calc(var(--sq) * .78); line-height: 1; position: relative; user-select: none; }
 .sq.l { background: #eed9b6; } .sq.d { background: #b58863; }
 .sq.sel { background: #f6f669 !important; }
@@ -44,6 +52,8 @@ details > button { margin-top: 8px; }
 .sq.drag-from { color: transparent !important; -webkit-text-stroke: 0 !important; }
 .ghost { position: fixed; z-index: 10; pointer-events: none; transform: translate(-50%, -55%); font-size: calc(var(--sq) * .95); line-height: 1; user-select: none; }
 #palette button { touch-action: none; }
+.analisis .game-only { display: none; }
+#arrows polygon { stroke: none; }
 </style>
 </head>
 <body>
@@ -51,10 +61,15 @@ details > button { margin-top: 8px; }
   <h1>Catur Belajar <small>Stockfish 19</small></h1>
 
   <div id="status" role="status">Memuat mesin…</div>
-  <div id="evalbar" aria-hidden="true"><div id="evalfill"></div></div>
+  <div id="boardwrap">
+    <div id="evalbar" aria-hidden="true"><div id="evalfill"></div></div>
+    <div id="boardbox">
+      <div id="board" role="grid" aria-label="Papan catur"></div>
+      <svg id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
+    </div>
+  </div>
   <div id="evaltext"></div>
-
-  <div id="board" role="grid" aria-label="Papan catur"></div>
+  <ol id="lines" aria-label="Variasi terbaik"></ol>
 
   <div id="editor" hidden>
     <div id="palette" role="toolbar" aria-label="Pilih bidak"></div>
@@ -81,11 +96,12 @@ details > button { margin-top: 8px; }
     <legend>Pengaturan</legend>
     <label>Mode
       <select id="mode">
+        <option value="analisis" selected>Analisis bebas (gerakkan kedua warna)</option>
         <option value="belajar">Belajar (petunjuk hanya bila diminta)</option>
         <option value="bantu">Bantuan (langkah terbaik selalu tampil)</option>
       </select>
     </label>
-    <label>Lawan
+    <label class="game-only">Lawan
       <select id="level">
         <option value="1350">Pemula (1350)</option>
         <option value="1600">Menengah (1600)</option>
@@ -95,7 +111,7 @@ details > button { margin-top: 8px; }
         <option value="3190">Maksimal</option>
       </select>
     </label>
-    <label>Warna Anda
+    <label class="game-only">Warna Anda
       <select id="color">
         <option value="w">Putih</option>
         <option value="b">Hitam</option>
@@ -114,7 +130,7 @@ details > button { margin-top: 8px; }
     </details>
   </fieldset>
 
-  <p class="foot">Mesin: Stockfish 19 (lite) via WebAssembly, lisensi GPL-3.0. Untuk belajar dan bermain melawan komputer.</p>
+  <p class="foot">Mesin: <span id="engine">Stockfish 19 (lite)</span> via WebAssembly, lisensi GPL-3.0. Untuk belajar dan bermain melawan komputer.</p>
 </main>
 <script>window.CHESS_URL="https://cdn.jsdelivr.net/npm/chess.js@1.4.0/dist/esm/chess.js";window.ENGINES=[{"js":"https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/stockfish-19-lite-single.js","wasm":"https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/stockfish-19-lite-single.wasm","name":"Stockfish 19 lite (WASM)"},{"js":"https://cdn.jsdelivr.net/npm/stockfish@19.0.1/bin/stockfish-19-asm.js","name":"Stockfish 19 asm.js (cadangan, lebih lambat)"}];</script>
 <script type="module">
@@ -150,19 +166,30 @@ let chain = ENGINES.reduce((p, e) => p.catch(() => boot(e)), Promise.reject())
   .then(() => waitFor('isready', 'readyok'));
 chain.catch(() => setStatus('Mesin catur gagal dimuat.'));
 
-// Pencarian diserialkan: satu pencarian pada satu waktu.
-function search(fen, { elo = null, ms = 300 } = {}) {
+// Pencarian diserialkan: satu pencarian pada satu waktu. onInfo menerima variasi terbaik selama mesin berpikir;
+// stale() true = posisi sudah berubah, pencarian dilewati.
+let searching = false;
+const stopSearch = () => { if (searching) send('stop'); };
+function search(fen, { elo = null, ms = 300, multipv = 1, onInfo = null, stale = null } = {}) {
   const job = chain.then(() => new Promise((resolve) => {
-    let last = { cp: 0, mate: null, pv: [] };
+    if (stale?.()) return resolve(null);
+    const lines = [];
+    let depth = 0;
     listener = (l) => {
       if (l.startsWith('info') && !/bound/.test(l)) {
         const m = l.match(/score (cp|mate) (-?\d+)/);
-        if (m) last = { cp: m[1] === 'cp' ? +m[2] : null, mate: m[1] === 'mate' ? +m[2] : null, pv: (l.match(/ pv (.+)$/)?.[1] ?? '').split(' ').filter(Boolean) };
+        const pv = (l.match(/ pv (.+)$/)?.[1] ?? '').split(' ').filter(Boolean);
+        if (!m || !pv.length) return;
+        depth = +(l.match(/ depth (\d+)/)?.[1] ?? depth);
+        lines[+(l.match(/ multipv (\d+)/)?.[1] ?? 1) - 1] = { cp: m[1] === 'cp' ? +m[2] : null, mate: m[1] === 'mate' ? +m[2] : null, pv };
+        onInfo?.(lines, depth);
       } else if (l.startsWith('bestmove')) {
-        listener = null;
-        resolve({ ...last, best: l.split(' ')[1] });
+        listener = null; searching = false;
+        resolve({ ...(lines[0] ?? { cp: 0, mate: null, pv: [] }), best: l.split(' ')[1], lines, depth });
       }
     };
+    searching = true;
+    send(`setoption name MultiPV value ${multipv}`);
     send(`setoption name UCI_LimitStrength value ${elo ? 'true' : 'false'}`);
     if (elo) send(`setoption name UCI_Elo value ${elo}`);
     send(`position fen ${fen}`);
@@ -203,14 +230,15 @@ let hint = null; // {from,to}
 let wantHint = false; // tombol petunjuk ditekan saat mesin berpikir
 let pendingGrade = ''; // penilaian langkah terakhir, dipertahankan saat petunjuk muncul
 
-const orientation = () => ((user === 'w') !== flipped ? 'w' : 'b');
+const analysisMode = () => $('mode').value === 'analisis';
+const orientation = () => (((analysisMode() ? 'w' : user) === 'w') !== flipped ? 'w' : 'b');
 const setStatus = (t) => { $('status').textContent = t; };
 const setFeedback = (t) => { $('feedback').textContent = t; };
 
 function showEval(r, fen) {
   const pct = r.mate != null ? ((r.mate * (fen.split(' ')[1] === 'w' ? 1 : -1)) > 0 ? 100 : 0)
     : 100 / (1 + Math.exp(-(r.cp * (fen.split(' ')[1] === 'w' ? 1 : -1)) / 400));
-  $('evalfill').style.width = `${pct}%`;
+  $('evalfill').style.height = `${pct}%`;
   $('evaltext').textContent = fmt(r, fen);
 }
 
@@ -242,6 +270,21 @@ function render() {
     }
   }
   $('board').replaceChildren(frag);
+  $('evalbar').classList.toggle('flip', o === 'b');
+  drawArrow();
+}
+
+// Panah langkah terbaik di atas papan (koordinat SVG = petak, 0..8).
+function drawArrow() {
+  const svg = $('arrows');
+  if (!hint || edit) return svg.replaceChildren();
+  const o = orientation();
+  const xy = (sq) => { const f = sq.charCodeAt(0) - 97, r = 8 - +sq[1]; return o === 'w' ? [f + 0.5, r + 0.5] : [7.5 - f, 7.5 - r]; };
+  const [x1, y1] = xy(hint.from), [x2, y2] = xy(hint.to);
+  const L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L, h = 0.45, w = 0.3;
+  const bx = x2 - ux * h, by = y2 - uy * h;
+  svg.innerHTML = `<line x1="${x1}" y1="${y1}" x2="${bx}" y2="${by}" stroke-width=".22" stroke-linecap="round"/>`
+    + `<polygon points="${x2},${y2} ${bx - uy * w},${by + ux * w} ${bx + uy * w},${by - ux * w}"/>`;
 }
 
 function showHint(prefix = '') {
@@ -252,9 +295,58 @@ function showHint(prefix = '') {
 }
 
 // ---------- Alur permainan ----------
+// Variasi utama dalam notasi SAN, mis. "1. e4 e5 2. Nf3".
+function pvSan(fen, pv) {
+  const g = new Chess(fen); const out = [];
+  for (const u of pv.slice(0, 10)) {
+    const n = g.moveNumber(), t = g.turn();
+    let m; try { m = g.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); } catch { break; }
+    out.push((t === 'w' ? `${n}. ` : out.length ? '' : `${n}… `) + m.san);
+  }
+  return out.join(' ');
+}
+let paintAt = 0;
+function showLines(fen, lines, depth, done) {
+  const top = lines[0];
+  if (!top || (!done && Date.now() - paintAt < 150)) return; // batasi gambar ulang saat mesin mengirim banyak info
+  paintAt = Date.now();
+  current = { fen, ...top, best: top.pv[0] };
+  hint = { from: top.pv[0].slice(0, 2), to: top.pv[0].slice(2, 4) };
+  showEval(top, fen);
+  $('evaltext').textContent += ` · kedalaman ${depth}${done ? ' (selesai)' : ''}`;
+  const sign = fen.split(' ')[1] === 'w' ? 1 : -1;
+  $('lines').replaceChildren(...lines.filter(Boolean).map((l) => {
+    const li = document.createElement('li'), b = document.createElement('b');
+    b.textContent = l.mate != null ? `#${l.mate * sign}` : `${l.cp * sign >= 0 ? '+' : ''}${((l.cp * sign) / 100).toFixed(2)}`;
+    li.append(b, ' ' + pvSan(fen, l.pv));
+    return li;
+  }));
+  setFeedback(`Langkah terbaik: ${sanOf(fen, top.pv[0])}. Panah hijau di papan.`);
+  drawArrow();
+}
+
+// Analisis bebas: gerakkan bidak kedua warna, mesin menganalisis terus sampai posisi berubah.
+async function live(g) {
+  user = game.turn(); busy = false; wantHint = false; pendingGrade = '';
+  if (game.isGameOver()) {
+    hint = null; current = null; render(); $('lines').replaceChildren();
+    return setStatus(game.isCheckmate() ? `Skakmat! ${game.turn() === 'w' ? 'Hitam' : 'Putih'} menang.` : 'Remis.');
+  }
+  setStatus(`Giliran ${game.turn() === 'w' ? 'Putih' : 'Hitam'} · gerakkan bidak mana pun`);
+  const fen = game.fen();
+  paintAt = 0; setFeedback('Mesin menganalisis…'); // jangan tampilkan saran posisi sebelumnya
+  const stale = () => g !== gen || game.fen() !== fen || !analysisMode();
+  stopSearch();
+  const r = await search(fen, { ms: 8000, multipv: 3, stale, onInfo: (lines, depth) => { if (!stale()) showLines(fen, lines, depth, false); } });
+  if (r && !stale()) showLines(fen, r.lines, r.depth, true);
+}
+
 async function step() {
   const g = gen;
   render();
+  $('lines').hidden = !analysisMode();
+  document.body.classList.toggle('analisis', analysisMode()); // sembunyikan pilihan lawan/warna
+  if (analysisMode()) return live(g);
   if (game.isGameOver()) {
     busy = false;
     setStatus(game.isCheckmate() ? `Skakmat! ${game.turn() === user ? 'Anda kalah.' : 'Anda menang.'}` : 'Remis.');
@@ -283,6 +375,11 @@ async function step() {
 }
 
 async function userMove(from, to) {
+  if (analysisMode()) {
+    last = game.move({ from, to, promotion: 'q' }); // shortcut: promosi selalu Ratu
+    selected = null; hint = null;
+    return step();
+  }
   const g = gen;
   busy = true;
   const before = current;
@@ -360,7 +457,7 @@ function renderPalette() {
 }
 
 function openEditor() {
-  gen++; busy = false; selected = null; hint = null; last = null; current = null;
+  gen++; stopSearch(); busy = false; selected = null; hint = null; last = null; current = null;
   edit = { b: cloneBoard(game.board()), pick: 'wp' };
   $('editTurn').value = game.turn();
   $('editor').hidden = false; $('editBtn').hidden = true;
@@ -373,13 +470,13 @@ function closeEditor() { edit = null; $('editor').hidden = true; $('editBtn').hi
 
 function newGame(fen) {
   closeEditor();
-  gen++;
+  gen++; stopSearch();
   game = fen ? new Chess(fen) : new Chess();
   user = fen ? game.turn() : $('color').value;
   if (fen) $('color').value = user;
   flipped = false; last = null; selected = null; hint = null; current = null; wantHint = false; pendingGrade = '';
-  $('evalfill').style.width = '50%'; $('evaltext').textContent = '';
-  setFeedback(`Ketuk bidak, lalu ketuk petak tujuan.${engineName ? ` Mesin: ${engineName}.` : ''}`);
+  $('evalfill').style.height = '50%'; $('evaltext').textContent = '';
+  setFeedback(analysisMode() ? 'Gerakkan bidak putih atau hitam. Panah hijau = langkah terbaik menurut mesin.' : 'Ketuk atau seret bidak ke petak tujuan.');
   step();
 }
 
@@ -467,15 +564,22 @@ $('flipBtn').onclick = () => { flipped = !flipped; render(); };
 $('undoBtn').onclick = () => {
   if (edit) return setFeedback(editFirst);
   if (!game.history().length) return setFeedback('Belum ada langkah untuk diulang.');
-  gen++; // hentikan proses mesin yang sedang berjalan; hasilnya diabaikan
-  game.undo(); // mundur sampai giliran Anda lagi (langkah lawan + langkah Anda)
-  while (game.turn() !== user && game.history().length) game.undo();
+  gen++; stopSearch(); // hentikan proses mesin yang sedang berjalan; hasilnya diabaikan
+  game.undo(); // analisis bebas: mundur satu langkah; main: mundur sampai giliran Anda lagi
+  if (!analysisMode()) while (game.turn() !== user && game.history().length) game.undo();
   last = null; selected = null; hint = null; current = null; wantHint = false; pendingGrade = '';
   setFeedback('Langkah diulang.');
   step();
 };
 $('newBtn').onclick = () => newGame();
-$('mode').onchange = () => { if (current && !busy) { if ($('mode').value === 'bantu') { showEval(current, current.fen); showHint(); } else { hint = null; render(); } } };
+$('mode').onchange = () => {
+  if (edit) return;
+  gen++; stopSearch();
+  current = null; hint = null; wantHint = false; pendingGrade = ''; selected = null;
+  if (!analysisMode()) user = $('color').value;
+  setFeedback(analysisMode() ? 'Analisis bebas: gerakkan bidak putih atau hitam.' : 'Ketuk atau seret bidak ke petak tujuan.');
+  step();
+};
 $('fenBtn').onclick = () => {
   try {
     const g = new Chess($('fen').value.trim());
@@ -497,11 +601,11 @@ $('analyzeBtn').onclick = () => {
   const turn = $('editTurn').value;
   const err = checkPosition(edit.b, turn);
   if (err) return setFeedback(err);
-  $('mode').value = 'bantu'; // analisis = langsung tampilkan langkah terbaik
+  $('mode').value = 'analisis'; // langsung tampilkan langkah terbaik dan variasinya
   newGame(fenOf(edit.b, turn));
 };
 
-chain.then(() => newGame());
+chain.then(() => { if (engineName) $('engine').textContent = engineName; newGame(); });
 </script>
 </body>
 </html>
