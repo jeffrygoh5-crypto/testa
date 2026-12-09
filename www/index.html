@@ -16,6 +16,19 @@
 
   <div id="board" role="grid" aria-label="Papan catur"></div>
 
+  <div id="editor" hidden>
+    <div id="palette" role="toolbar" aria-label="Pilih bidak"></div>
+    <label>Giliran jalan
+      <select id="editTurn"><option value="w">Putih</option><option value="b">Hitam</option></select>
+    </label>
+    <div class="row">
+      <button id="analyzeBtn" class="primary">Analisis posisi ini</button>
+      <button id="clearBtn">Kosongkan papan</button>
+      <button id="startBtn">Posisi awal</button>
+      <button id="cancelEdit">Batal</button>
+    </div>
+  </div>
+
   <div id="feedback" role="status"></div>
 
   <div class="row">
@@ -52,9 +65,13 @@
   </fieldset>
 
   <fieldset>
-    <legend>Analisis posisi (FEN)</legend>
-    <input id="fen" type="text" placeholder="Tempel FEN, contoh: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" autocomplete="off" spellcheck="false">
-    <button id="fenBtn">Mulai dari posisi ini</button>
+    <legend>Analisis posisi</legend>
+    <button id="editBtn" class="primary">Atur posisi di papan</button>
+    <details>
+      <summary>Pakai FEN (lanjutan)</summary>
+      <input id="fen" type="text" placeholder="Tempel FEN, contoh: rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" autocomplete="off" spellcheck="false">
+      <button id="fenBtn">Mulai dari posisi ini</button>
+    </details>
   </fieldset>
 
   <p class="foot">Mesin: Stockfish 19 (lite) via WebAssembly, lisensi GPL-3.0. Untuk belajar dan bermain melawan komputer.</p>

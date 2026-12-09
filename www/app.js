@@ -94,9 +94,9 @@ function showEval(r, fen) {
 
 // ---------- Papan ----------
 function render() {
-  const b = game.board();
+  const b = edit ? edit.b : game.board();
   const o = orientation();
-  const targets = selected ? game.moves({ square: selected, verbose: true }).map((m) => m.to) : [];
+  const targets = selected && !edit ? game.moves({ square: selected, verbose: true }).map((m) => m.to) : [];
   const frag = document.createDocumentFragment();
   for (let r = 0; r < 8; r++) {
     for (let f = 0; f < 8; f++) {
@@ -183,7 +183,72 @@ async function userMove(from, to) {
   return step();
 }
 
+// ---------- Atur posisi (editor papan) ----------
+let edit = null; // { b: papan 8x8 seperti game.board(), pick: 'wq' | 'x' }
+const PIECES = ['wk', 'wq', 'wr', 'wb', 'wn', 'wp', 'x', 'bk', 'bq', 'br', 'bb', 'bn', 'bp'];
+const cloneBoard = (b) => b.map((r) => r.map((p) => p && { type: p.type, color: p.color }));
+const idx = (sq) => [8 - +sq[1], sq.charCodeAt(0) - 97];
+
+function fenOf(b, turn) {
+  const rows = b.map((r) => {
+    let s = ''; let n = 0;
+    for (const p of r) {
+      if (!p) { n++; continue; }
+      if (n) { s += n; n = 0; }
+      s += p.color === 'w' ? p.type.toUpperCase() : p.type;
+    }
+    return s + (n || '');
+  });
+  const at = (sq) => { const [r, f] = idx(sq); const p = b[r][f]; return p ? p.color + p.type : ''; };
+  // Hak rokade diberikan bila raja dan benteng masih di petak awal.
+  const castle = (at('e1') === 'wk' ? (at('h1') === 'wr' ? 'K' : '') + (at('a1') === 'wr' ? 'Q' : '') : '')
+    + (at('e8') === 'bk' ? (at('h8') === 'br' ? 'k' : '') + (at('a8') === 'br' ? 'q' : '') : '');
+  return `${rows.join('/')} ${turn} ${castle || '-'} - 0 1`;
+}
+
+// Mengembalikan pesan kesalahan dalam bahasa sederhana, atau null bila posisi sah.
+function checkPosition(b, turn) {
+  const all = b.flat().filter(Boolean);
+  const kings = (c) => all.filter((p) => p.type === 'k' && p.color === c).length;
+  if (kings('w') !== 1 || kings('b') !== 1) return 'Harus ada tepat satu raja putih dan satu raja hitam.';
+  if ([...b[0], ...b[7]].some((p) => p?.type === 'p')) return 'Pion tidak boleh berada di baris 1 atau 8.';
+  try {
+    if (new Chess(fenOf(b, turn === 'w' ? 'b' : 'w')).inCheck()) return `Raja ${turn === 'w' ? 'hitam' : 'putih'} sedang diskak padahal bukan gilirannya. Ganti "Giliran jalan".`;
+    const g = new Chess(fenOf(b, turn));
+    if (g.isGameOver()) return g.isCheckmate() ? 'Posisi ini sudah skakmat.' : 'Posisi ini sudah remis, tidak ada yang perlu dianalisis.';
+  } catch (err) { return `Posisi tidak sah: ${err.message}`; }
+  return null;
+}
+
+function renderPalette() {
+  $('palette').replaceChildren(...PIECES.map((k) => {
+    const btn = document.createElement('button');
+    btn.dataset.p = k;
+    btn.setAttribute('aria-pressed', String(edit?.pick === k));
+    if (k === 'x') { btn.textContent = 'Hapus'; btn.className = 'erase'; btn.setAttribute('aria-label', 'Hapus bidak'); }
+    else {
+      btn.textContent = GLYPH[k[1]];
+      btn.className = 'p-' + k[0];
+      btn.setAttribute('aria-label', `${k[0] === 'w' ? 'putih' : 'hitam'} ${k[1]}`);
+    }
+    return btn;
+  }));
+}
+
+function openEditor() {
+  gen++; busy = false; selected = null; hint = null; last = null; current = null;
+  edit = { b: cloneBoard(game.board()), pick: 'wp' };
+  $('editTurn').value = game.turn();
+  $('editor').hidden = false; $('editBtn').hidden = true;
+  setStatus('Atur posisi: pilih bidak di bawah papan, lalu ketuk petak.');
+  setFeedback('Ketuk lagi petak yang berisi bidak yang sama untuk menghapusnya.');
+  renderPalette(); render();
+  $('editor').scrollIntoView({ block: 'nearest' });
+}
+function closeEditor() { edit = null; $('editor').hidden = true; $('editBtn').hidden = false; }
+
 function newGame(fen) {
+  closeEditor();
   gen++;
   game = fen ? new Chess(fen) : new Chess();
   user = fen ? game.turn() : $('color').value;
@@ -197,16 +262,23 @@ function newGame(fen) {
 // ---------- Event ----------
 $('board').addEventListener('click', (e) => {
   const sq = e.target.closest('.sq')?.dataset.sq;
+  if (sq && edit) {
+    const [r, f] = idx(sq);
+    const cur = edit.b[r][f];
+    const p = edit.pick === 'x' ? null : { color: edit.pick[0], type: edit.pick[1] };
+    edit.b[r][f] = cur && p && cur.color === p.color && cur.type === p.type ? null : p;
+    return render();
+  }
   if (!sq || busy || game.isGameOver() || game.turn() !== user) return;
   if (selected && game.moves({ square: selected, verbose: true }).some((m) => m.to === sq)) return userMove(selected, sq);
   const p = game.get(sq);
   selected = p && p.color === user ? sq : null;
   render();
 });
-$('hintBtn').onclick = () => { if (!busy && current) showHint(); };
+$('hintBtn').onclick = () => { if (!busy && !edit && current) showHint(); };
 $('flipBtn').onclick = () => { flipped = !flipped; render(); };
 $('undoBtn').onclick = () => {
-  if (busy || game.history().length < 2) return;
+  if (busy || edit || game.history().length < 2) return;
   game.undo(); game.undo();
   gen++; last = null; selected = null; hint = null;
   setFeedback('Langkah diulang.');
@@ -220,6 +292,22 @@ $('fenBtn').onclick = () => {
     if (g.isGameOver()) throw new Error('Posisi sudah berakhir.');
   } catch (err) { return setFeedback(`FEN tidak valid: ${err.message}`); }
   newGame($('fen').value.trim());
+};
+
+$('editBtn').onclick = openEditor;
+$('palette').addEventListener('click', (e) => {
+  const k = e.target.closest('button')?.dataset.p;
+  if (k) { edit.pick = k; renderPalette(); }
+});
+$('clearBtn').onclick = () => { edit.b = edit.b.map((r) => r.map(() => null)); render(); };
+$('startBtn').onclick = () => { edit.b = cloneBoard(new Chess().board()); $('editTurn').value = 'w'; render(); };
+$('cancelEdit').onclick = () => { closeEditor(); setFeedback('Kembali ke permainan.'); step(); };
+$('analyzeBtn').onclick = () => {
+  const turn = $('editTurn').value;
+  const err = checkPosition(edit.b, turn);
+  if (err) return setFeedback(err);
+  $('mode').value = 'bantu'; // analisis = langsung tampilkan langkah terbaik
+  newGame(fenOf(edit.b, turn));
 };
 
 chain.then(() => newGame());

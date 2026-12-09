@@ -23,3 +23,13 @@ fieldset { border: 1px solid #444; border-radius: 8px; margin: 10px 0; display: 
 label { display: grid; gap: 4px; font-size: .85rem; }
 input { width: 100%; }
 .foot { font-size: .75rem; opacity: .6; }
+#editor { margin-top: 10px; display: grid; gap: 8px; }
+#editor[hidden] { display: none; }
+#palette { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+#palette button { min-height: 44px; font-size: 28px; line-height: 1; padding: 4px 0; background: #eed9b6; color: #111; border-color: #b58863; }
+#palette button.p-w { color: #fff; } #palette button.p-b { color: #111; }
+#palette button.erase { font-size: .85rem; }
+#palette button[aria-pressed="true"] { outline: 3px solid #2ecc71; outline-offset: -3px; }
+button.primary { background: #2e7d4f; border-color: #2ecc71; }
+details { display: grid; gap: 8px; } details[open] > summary { margin-bottom: 8px; } summary { cursor: pointer; font-size: .9rem; }
+details > button { margin-top: 8px; }

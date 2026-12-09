@@ -52,7 +52,25 @@ await page.click('#newBtn'); await turn();
 ok(/Langkah terbaik: /.test(await page.locator('#feedback').textContent()), 'mode bantuan menampilkan langkah terbaik otomatis');
 ok((await page.locator('[data-sq=a1]').boundingBox()).y < (await page.locator('[data-sq=a8]').boundingBox()).y, 'papan berputar: Hitam di bawah');
 
-// FEN: posisi skakmat dalam 1 (Putih jalan: Qh5#? gunakan mate-in-1 sederhana)
+// Atur posisi di papan: susun skakmat dalam 1 (Ra8#), tanpa FEN.
+const pick = (p) => page.locator(`#palette [data-p=${p}]`).click();
+await page.click('#editBtn');
+ok(await page.locator('#editor').isVisible(), 'editor posisi terbuka');
+await page.click('#clearBtn');
+await page.click('#analyzeBtn');
+ok(/tepat satu raja/.test(await page.locator('#feedback').textContent()), 'papan kosong ditolak dengan pesan jelas');
+await pick('wk'); await click('g1');
+await pick('wr'); await click('a1');
+await pick('bk'); await click('g8');
+await pick('bp'); for (const sq of ['f7', 'g7', 'h7']) await click(sq);
+await pick('wp'); await click('c3'); await click('c3'); // ketuk dua kali = hapus
+ok((await page.locator('[data-sq=c3]').textContent()) === '', 'ketuk ulang menghapus bidak');
+await page.selectOption('#editTurn', 'w');
+await page.click('#analyzeBtn'); await turn();
+ok(/Langkah terbaik: Ra8/.test(await page.locator('#feedback').textContent()) && !(await page.locator('#editor').isVisible()), 'editor: analisis menemukan Ra8#');
+
+// FEN (lanjutan): posisi skakmat dalam 1
+await page.click('summary');
 await page.fill('#fen', '6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1');
 await page.click('#fenBtn'); await turn();
 ok(/Ra8/.test(await page.locator('#feedback').textContent()), 'FEN: menemukan Ra8# (skakmat dalam 1)');
