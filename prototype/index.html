@@ -388,6 +388,7 @@ let drag = null, dragEnd = 0;
 const canMove = () => !edit && !busy && !game.isGameOver() && game.turn() === user;
 $('board').addEventListener('pointerdown', (e) => {
   const sq = e.target.closest('.sq')?.dataset.sq;
+  if (sq && !edit && busy && !game.isGameOver() && game.get(sq)?.color === user) setStatus('Mesin masih berpikir, tunggu sebentar…');
   const p = sq && canMove() && game.get(sq);
   if (e.isPrimary && e.button === 0 && p && p.color === user) drag = { from: sq, x: e.clientX, y: e.clientY, ghost: null, p };
 });
@@ -397,6 +398,7 @@ addEventListener('pointermove', (e) => {
   if (!drag.ghost) {
     if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
     selected = drag.from; render();
+    $('board').setPointerCapture(e.pointerId); // seretan tetap terkirim walau elemen asal diganti render() atau kursor keluar jendela
     $('board').querySelector(`[data-sq=${drag.from}]`).classList.add('drag-from');
     drag.ghost = Object.assign(document.createElement('div'), { className: 'ghost p-' + drag.p.color, textContent: GLYPH[drag.p.type] });
     document.body.append(drag.ghost);

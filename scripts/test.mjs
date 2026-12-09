@@ -72,6 +72,9 @@ await page.mouse.move(...await center('e3'), { steps: 5 });
 ok(await page.locator('.ghost').count() === 1, 'bidak terangkat saat diseret');
 await page.mouse.move(...await center('e4'), { steps: 5 }); await page.mouse.up();
 ok(await page.locator('.ghost').count() === 0, 'bidak dilepas');
+// Menekan bidak saat mesin masih sibuk harus memberi pesan, bukan diam.
+await page.mouse.move(...await center('d2')); await page.mouse.down(); await page.mouse.up();
+ok(/Mesin masih berpikir/.test(await status()), `tekan bidak saat sibuk memberi pesan: "${await status()}"`);
 await page.waitForFunction(() => document.getElementById('feedback').textContent.startsWith('e4:'), null, { timeout: 60000 });
 ok(true, 'seret e2 ke e4 menjalankan langkah');
 await turn();
