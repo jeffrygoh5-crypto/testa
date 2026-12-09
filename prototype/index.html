@@ -150,7 +150,7 @@ let chain = ENGINES.reduce((p, e) => p.catch(() => boot(e)), Promise.reject())
 chain.catch(() => setStatus('Mesin catur gagal dimuat.'));
 
 // Pencarian diserialkan: satu pencarian pada satu waktu.
-function search(fen, { elo = null, ms = 700 } = {}) {
+function search(fen, { elo = null, ms = 300 } = {}) {
   const job = chain.then(() => new Promise((resolve) => {
     let last = { cp: 0, mate: null, pv: [] };
     listener = (l) => {
@@ -170,7 +170,7 @@ function search(fen, { elo = null, ms = 700 } = {}) {
   chain = job.catch(() => {});
   return job;
 }
-const analyze = (fen) => search(fen, { ms: 700 });
+const analyze = (fen) => search(fen, { ms: 300 });
 
 // ---------- Utilitas ----------
 const $ = (id) => document.getElementById(id);
@@ -263,7 +263,7 @@ async function step() {
   if (game.turn() !== user) {
     setStatus('Lawan berpikir…');
     const level = +$('level').value;
-    const r = await search(game.fen(), { elo: level >= 3190 ? null : level, ms: 500 });
+    const r = await search(game.fen(), { elo: level >= 3190 ? null : level, ms: 200 });
     if (g !== gen) return;
     last = game.move({ from: r.best.slice(0, 2), to: r.best.slice(2, 4), promotion: r.best[4] });
     return step();
@@ -389,10 +389,11 @@ const canMove = () => !edit && !busy && !game.isGameOver() && game.turn() === us
 $('board').addEventListener('pointerdown', (e) => {
   const sq = e.target.closest('.sq')?.dataset.sq;
   const p = sq && canMove() && game.get(sq);
-  if (p && p.color === user) drag = { from: sq, x: e.clientX, y: e.clientY, ghost: null, p };
+  if (e.isPrimary && e.button === 0 && p && p.color === user) drag = { from: sq, x: e.clientX, y: e.clientY, ghost: null, p };
 });
 addEventListener('pointermove', (e) => {
   if (!drag) return;
+  if (!e.buttons) { drag.ghost?.remove(); drag = null; return render(); } // tombol sudah dilepas di luar jendela/menu
   if (!drag.ghost) {
     if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
     selected = drag.from; render();

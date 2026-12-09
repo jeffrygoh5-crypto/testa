@@ -113,4 +113,25 @@ await page.fill('#fen', 'bukan fen'); await page.click('#fenBtn');
 ok(/tidak valid/.test(await page.locator('#feedback').textContent()), 'FEN tidak valid ditolak');
 
 ok(errors.length === 0, `tanpa error JS (${errors.join('; ') || 'nol'})`);
+// Seret dengan jari (sentuhan): konteks terpisah, event sentuh lewat CDP.
+{
+  const ctx = await browser.newContext({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  const tp = await ctx.newPage();
+  await tp.goto(url);
+  await tp.waitForFunction(() => document.getElementById('status').textContent.startsWith('Giliran Anda'), null, { timeout: 60000 });
+  await tp.locator('#board').scrollIntoViewIfNeeded();
+  const cdp = await ctx.newCDPSession(tp);
+  const ctr = async (sq) => { const b = await tp.locator(`[data-sq=${sq}]`).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  const touch = (type, pt) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pt ? [pt] : [] });
+  const t0 = Date.now();
+  await touch('touchStart', await ctr('e2'));
+  for (const sq of ['e3', 'e4']) await touch('touchMove', await ctr(sq));
+  ok(await tp.locator('.ghost').count() === 1, 'sentuhan: bidak terangkat');
+  await touch('touchEnd');
+  await tp.waitForFunction(() => document.getElementById('feedback').textContent.startsWith('e4:'), null, { timeout: 60000 });
+  ok((await tp.locator('[data-sq=e4]').textContent()) !== '', 'sentuhan: seret e2 ke e4 menjalankan langkah');
+  await tp.waitForFunction(() => document.getElementById('status').textContent.startsWith('Giliran Anda'), null, { timeout: 60000 });
+  ok(true, `balasan mesin selesai dalam ${Date.now() - t0} ms`);
+  await ctx.close();
+}
 await browser.close(); server.close();
