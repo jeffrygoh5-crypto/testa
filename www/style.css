@@ -35,3 +35,4 @@ details { display: grid; gap: 8px; } details[open] > summary { margin-bottom: 8p
 details > button { margin-top: 8px; }
 .sq.drag-from { color: transparent !important; -webkit-text-stroke: 0 !important; }
 .ghost { position: fixed; z-index: 10; pointer-events: none; transform: translate(-50%, -55%); font-size: calc(var(--sq) * .95); line-height: 1; user-select: none; }
+#palette button { touch-action: none; }

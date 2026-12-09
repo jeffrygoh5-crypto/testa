@@ -94,6 +94,18 @@ ok((await page.locator('[data-sq=a1]').boundingBox()).y < (await page.locator('[
 const pick = (p) => page.locator(`#palette [data-p=${p}]`).click();
 await page.click('#editBtn');
 ok(await page.locator('#editor').isVisible(), 'editor posisi terbuka');
+// Editor: seret langsung, tanpa hapus lalu tambah.
+const dragPts = async (a, b) => { await page.mouse.move(...a); await page.mouse.down(); await page.mouse.move(...b, { steps: 6 }); await page.mouse.up(); };
+const txt = (sq) => page.locator(`[data-sq=${sq}]`).textContent();
+await page.locator('#board').scrollIntoViewIfNeeded();
+await dragPts(await center('e7'), await center('e5'));
+ok((await txt('e7')) === '' && (await txt('e5')) !== '', 'editor: seret memindah bidak e7 ke e5');
+const bb = await page.locator('#board').boundingBox();
+await dragPts(await center('h7'), [bb.x + bb.width + 40, bb.y + 10]);
+ok((await txt('h7')) === '', 'editor: seret keluar papan menghapus bidak');
+const qb = await page.locator('#palette [data-p=wq]').boundingBox();
+await dragPts([qb.x + qb.width / 2, qb.y + qb.height / 2], await center('d4'));
+ok((await txt('d4')) === '♛\ufe0e' || (await page.locator('[data-sq=d4].p-w').count()) === 1, 'editor: seret dari palet menambah ratu putih di d4');
 await page.click('#clearBtn');
 await page.click('#analyzeBtn');
 ok(/tepat satu raja/.test(await page.locator('#feedback').textContent()), 'papan kosong ditolak dengan pesan jelas');

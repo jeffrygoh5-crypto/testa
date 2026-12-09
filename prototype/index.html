@@ -43,6 +43,7 @@ details { display: grid; gap: 8px; } details[open] > summary { margin-bottom: 8p
 details > button { margin-top: 8px; }
 .sq.drag-from { color: transparent !important; -webkit-text-stroke: 0 !important; }
 .ghost { position: fixed; z-index: 10; pointer-events: none; transform: translate(-50%, -55%); font-size: calc(var(--sq) * .95); line-height: 1; user-select: none; }
+#palette button { touch-action: none; }
 </style>
 </head>
 <body>
@@ -363,8 +364,8 @@ function openEditor() {
   edit = { b: cloneBoard(game.board()), pick: 'wp' };
   $('editTurn').value = game.turn();
   $('editor').hidden = false; $('editBtn').hidden = true;
-  setStatus('Atur posisi: pilih bidak di bawah papan, lalu ketuk petak.');
-  setFeedback('Ketuk lagi petak yang berisi bidak yang sama untuk menghapusnya.');
+  setStatus('Atur posisi: seret bidak di papan untuk memindah, seret dari bawah papan untuk menambah.');
+  setFeedback('Seret bidak keluar papan untuk menghapus. Ketuk juga bisa: pilih bidak di bawah, ketuk petak.');
   renderPalette(); render();
   $('editor').scrollIntoView({ block: 'nearest' });
 }
@@ -384,22 +385,34 @@ function newGame(fen) {
 
 // ---------- Event ----------
 // Seret bidak (mouse dan sentuhan). Ketukan biasa tetap ditangani oleh handler klik di bawah.
-let drag = null, dragEnd = 0;
+let drag = null, skipClick = false;
 const canMove = () => !edit && !busy && !game.isGameOver() && game.turn() === user;
 $('board').addEventListener('pointerdown', (e) => {
   const sq = e.target.closest('.sq')?.dataset.sq;
   if (sq && !edit && busy && !game.isGameOver() && game.get(sq)?.color === user) setStatus('Mesin masih berpikir, tunggu sebentar…');
-  const p = sq && canMove() && game.get(sq);
-  if (e.isPrimary && e.button === 0 && p && p.color === user) drag = { from: sq, x: e.clientX, y: e.clientY, ghost: null, p };
+  if (!sq || !e.isPrimary || e.button !== 0) return;
+  if (edit) { // editor: bidak apa pun di papan bisa dipindah
+    const [r, f] = idx(sq);
+    if (edit.b[r][f]) drag = { from: sq, x: e.clientX, y: e.clientY, ghost: null, p: edit.b[r][f] };
+    return;
+  }
+  const p = canMove() && game.get(sq);
+  if (p && p.color === user) drag = { from: sq, x: e.clientX, y: e.clientY, ghost: null, p };
+});
+// Editor: seret dari palet ke papan untuk menambah bidak.
+$('palette').addEventListener('pointerdown', (e) => {
+  const k = e.target.closest('[data-p]')?.dataset.p;
+  if (edit && k && k !== 'x' && e.isPrimary && e.button === 0) drag = { from: null, x: e.clientX, y: e.clientY, ghost: null, p: { color: k[0], type: k[1] } };
 });
 addEventListener('pointermove', (e) => {
   if (!drag) return;
   if (!e.buttons) { drag.ghost?.remove(); drag = null; return render(); } // tombol sudah dilepas di luar jendela/menu
   if (!drag.ghost) {
     if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
-    selected = drag.from; render();
+    if (!edit) selected = drag.from;
+    render();
     $('board').setPointerCapture(e.pointerId); // seretan tetap terkirim walau elemen asal diganti render() atau kursor keluar jendela
-    $('board').querySelector(`[data-sq=${drag.from}]`).classList.add('drag-from');
+    if (drag.from) $('board').querySelector(`[data-sq=${drag.from}]`).classList.add('drag-from');
     drag.ghost = Object.assign(document.createElement('div'), { className: 'ghost p-' + drag.p.color, textContent: GLYPH[drag.p.type] });
     document.body.append(drag.ghost);
   }
@@ -408,8 +421,16 @@ addEventListener('pointermove', (e) => {
 const endDrag = (e) => {
   const d = drag; drag = null;
   if (!d?.ghost) return;
-  d.ghost.remove(); dragEnd = Date.now();
+  d.ghost.remove();
+  skipClick = true; setTimeout(() => { skipClick = false; }); // klik yang dibuat browser dari pelepasan ini datang di tugas yang sama
   const to = e.type === 'pointerup' && document.elementFromPoint(e.clientX, e.clientY)?.closest('#board .sq')?.dataset.sq;
+  if (edit) {
+    if (e.type !== 'pointerup') return render(); // dibatalkan sistem: tidak mengubah apa pun
+    const piece = { color: d.p.color, type: d.p.type };
+    if (d.from && d.from !== to) { const [r, f] = idx(d.from); edit.b[r][f] = null; } // dilepas di luar papan = hapus
+    if (to) { const [r, f] = idx(to); edit.b[r][f] = piece; }
+    return render();
+  }
   if (to && canMove() && game.moves({ square: d.from, verbose: true }).some((m) => m.to === to)) return userMove(d.from, to);
   render(); // dilepas di luar petak sah: bidak kembali, tetap terpilih
 };
@@ -417,7 +438,7 @@ addEventListener('pointerup', endDrag);
 addEventListener('pointercancel', endDrag);
 
 $('board').addEventListener('click', (e) => {
-  if (Date.now() - dragEnd < 400) return; // klik sisa dari seretan
+  if (skipClick) return; // klik sisa dari seretan
   const sq = e.target.closest('.sq')?.dataset.sq;
   if (sq && edit) {
     const [r, f] = idx(sq);
@@ -465,6 +486,7 @@ $('fenBtn').onclick = () => {
 
 $('editBtn').onclick = openEditor;
 $('palette').addEventListener('click', (e) => {
+  if (skipClick) return; // klik sisa dari seretan
   const k = e.target.closest('button')?.dataset.p;
   if (k) { edit.pick = k; renderPalette(); }
 });
